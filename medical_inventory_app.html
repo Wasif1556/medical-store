@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Medical Inventory & Sales Manager</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; background: #f5f5f5; }
+        h1 { text-align: center; }
+        .container { display: flex; flex-wrap: wrap; gap: 20px; }
+        .box { background: #fff; padding: 15px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); flex: 1; min-width: 300px; }
+        input, button { padding: 8px; margin: 5px 0; width: 100%; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        table, th, td { border: 1px solid #ddd; }
+        th, td { padding: 8px; text-align: center; }
+        th { background: #4CAF50; color: white; }
+        button { background: #4CAF50; color: white; border: none; cursor: pointer; }
+        button:hover { background: #45a049; }
+        .alert { background: #ffcccc; }
+    </style>
+</head>
+<body>
+
+<h1>Medical Inventory & Sales Manager</h1>
+
+<div class="container">
+    <!-- Inventory Section -->
+    <div class="box">
+        <h2>Add Medicine</h2>
+        <input type="text" id="medName" placeholder="Medicine Name">
+        <input type="number" id="medQty" placeholder="Quantity">
+        <input type="number" id="medPrice" placeholder="Price per Unit">
+        <input type="date" id="medExpiry">
+        <button onclick="addMedicine()">Add to Inventory</button>
+        <h3>Upload from CSV</h3>
+        <input type="file" id="csvFile" accept=".csv" onchange="uploadCSV(event)">
+        <h3>Search</h3>
+        <input type="text" id="searchBar" placeholder="Search medicine..." oninput="renderInventory()">
+        <h3>Inventory</h3>
+        <table id="inventoryTable">
+            <tr>
+                <th>Name</th><th>Qty</th><th>Price</th><th>Expiry</th>
+            </tr>
+        </table>
+    </div>
+
+    <!-- Sales Section -->
+    <div class="box">
+        <h2>Record Sale</h2>
+        <input type="text" id="saleMedName" placeholder="Medicine Name">
+        <input type="number" id="saleQty" placeholder="Quantity">
+        <input type="text" id="customerName" placeholder="Customer Name">
+        <button onclick="recordSale()">Record Sale</button>
+        <h3>Sales</h3>
+        <table id="salesTable">
+            <tr>
+                <th>Medicine</th><th>Qty</th><th>Customer</th><th>Date</th><th>Invoice</th>
+            </tr>
+        </table>
+    </div>
+</div>
+
+<script>
+let inventory = JSON.parse(localStorage.getItem('inventory')) || [];
+let sales = JSON.parse(localStorage.getItem('sales')) || [];
+
+function saveData() {
+    localStorage.setItem('inventory', JSON.stringify(inventory));
+    localStorage.setItem('sales', JSON.stringify(sales));
+}
+
+function renderInventory() {
+    let search = document.getElementById('searchBar').value.toLowerCase();
+    let table = document.getElementById('inventoryTable');
+    table.innerHTML = `<tr><th>Name</th><th>Qty</th><th>Price</th><th>Expiry</th></tr>`;
+    let today = new Date();
+
+    inventory.filter(med => med.name.toLowerCase().includes(search)).forEach(med => {
+        let expiryDate = new Date(med.expiry);
+        let diffDays = Math.ceil((expiryDate - today) / (1000 * 60 * 60 * 24));
+        let alertClass = diffDays <= 30 ? 'alert' : '';
+        table.innerHTML += `<tr class="${alertClass}"><td>${med.name}</td><td>${med.qty}</td><td>${med.price}</td><td>${med.expiry}</td></tr>`;
+    });
+}
+
+function renderSales() {
+    let table = document.getElementById('salesTable');
+    table.innerHTML = `<tr><th>Medicine</th><th>Qty</th><th>Customer</th><th>Date</th><th>Invoice</th></tr>`;
+    sales.forEach((sale, index) => {
+        table.innerHTML += `<tr><td>${sale.name}</td><td>${sale.qty}</td><td>${sale.customer}</td><td>${sale.date}</td><td><button onclick="printInvoice(${index})">Print</button></td></tr>`;
+    });
+}
+
+function addMedicine() {
+    let name = document.getElementById('medName').value;
+    let qty = parseInt(document.getElementById('medQty').value);
+    let price = parseFloat(document.getElementById('medPrice').value);
+    let expiry = document.getElementById('medExpiry').value;
+    if(!name || !qty || !price || !expiry) return alert('Please fill all fields');
+
+    let existing = inventory.find(med => med.name.toLowerCase() === name.toLowerCase());
+    if(existing) {
+        existing.qty += qty;
+        existing.price = price;
+        existing.expiry = expiry;
+    } else {
+        inventory.push({ name, qty, price, expiry });
+    }
+    saveData();
+    renderInventory();
+    document.getElementById('medName').value = '';
+    document.getElementById('medQty').value = '';
+    document.getElementById('medPrice').value = '';
+    document.getElementById('medExpiry').value = '';
+}
+
+function recordSale() {
+    let name = document.getElementById('saleMedName').value;
+    let qty = parseInt(document.getElementById('saleQty').value);
+    let customer = document.getElementById('customerName').value;
+    let date = new Date().toLocaleDateString();
+
+    let med = inventory.find(med => med.name.toLowerCase() === name.toLowerCase());
+    if(!med) return alert('Medicine not found in inventory');
+    if(med.qty < qty) return alert('Not enough stock');
+
+    med.qty -= qty;
+    sales.push({ name, qty, customer, date });
+    saveData();
+    renderInventory();
+    renderSales();
+    document.getElementById('saleMedName').value = '';
+    document.getElementById('saleQty').value = '';
+    document.getElementById('customerName').value = '';
+}
+
+function printInvoice(index) {
+    let sale = sales[index];
+    let invoiceWindow = window.open('', 'Print Invoice');
+    invoiceWindow.document.write(`<h1>Invoice</h1>`);
+    invoiceWindow.document.write(`<p>Medicine: ${sale.name}</p>`);
+    invoiceWindow.document.write(`<p>Quantity: ${sale.qty}</p>`);
+    invoiceWindow.document.write(`<p>Customer: ${sale.customer}</p>`);
+    invoiceWindow.document.write(`<p>Date: ${sale.date}</p>`);
+    invoiceWindow.document.close();
+    invoiceWindow.print();
+}
+
+function uploadCSV(event) {
+    let file = event.target.files[0];
+    if(!file) return;
+    let reader = new FileReader();
+    reader.onload = function(e) {
+        let rows = e.target.result.split('\n').map(r => r.trim()).filter(r => r);
+        rows.forEach(row => {
+            let [name, qty, price, expiry] = row.split(',');
+            qty = parseInt(qty);
+            price = parseFloat(price);
+            if(!name || !qty || !price || !expiry) return;
+
+            let existing = inventory.find(med => med.name.toLowerCase() === name.toLowerCase());
+            if(existing) {
+                existing.qty += qty;
+                existing.price = price;
+                existing.expiry = expiry;
+            } else {
+                inventory.push({ name, qty, price, expiry });
+            }
+        });
+        saveData();
+        renderInventory();
+    };
+    reader.readAsText(file);
+}
+
+renderInventory();
+renderSales();
+</script>
+
+</body>
+</html>
